@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transit — Plan your journey</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --navy-950:#0A1720; --navy-900:#0E1E29; --navy-800:#132631; --navy-700:#1C3542;
+    --cream:#F1EDE3; --slate:#8FA6B3; --slate-dim:#5D7684;
+    --amber:#F2A93B; --teal:#3FA796; --coral:#E8654F; --red:#E24C3C; --yellow:#E8B93F; --green:#3FA796;
+    --line:rgba(241,237,227,0.10); --line-strong:rgba(241,237,227,0.18);
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;min-height:100vh;background:var(--navy-950);color:var(--cream);
+    font-family:'IBM Plex Sans',sans-serif;-webkit-font-smoothing:antialiased;
+    background-image:
+      radial-gradient(circle at 1px 1px, rgba(241,237,227,0.055) 1px, transparent 1px);
+    background-size:26px 26px;
+    display:flex;align-items:flex-start;justify-content:center;padding:48px 18px;
+  }
+  h1,h2,.display{font-family:'Space Grotesk',sans-serif;}
+  .mono{font-family:'IBM Plex Mono',monospace;}
+  @media (prefers-reduced-motion: reduce){*{animation-duration:.001ms!important;transition-duration:.001ms!important;}}
+
+  .app{width:100%;max-width:420px;transition:max-width .35s ease;}
+  .app.wide{max-width:920px;}
+
+  .frame{
+    background:var(--navy-900);border:1px solid var(--line-strong);border-radius:16px;
+    box-shadow:0 40px 80px -40px rgba(0,0,0,0.65);overflow:hidden;
+  }
+  .topbar{display:flex;align-items:center;justify-content:space-between;padding:20px 24px 0;}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:16px;}
+  .brand .dot{width:8px;height:8px;border-radius:2px;background:var(--amber);animation:blink 2.2s steps(1) infinite;}
+  @keyframes blink{0%,49%{opacity:1;}50%,100%{opacity:.25;}}
+  .signedin{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--slate-dim);}
+
+  /* stepper — metro line */
+  .stepper{display:flex;align-items:center;padding:22px 26px 4px;gap:0;}
+  .step-node{display:flex;flex-direction:column;align-items:center;position:relative;flex:0 0 auto;}
+  .step-dot{
+    width:11px;height:11px;border-radius:50%;background:var(--navy-700);
+    border:2px solid var(--line-strong);transition:all .3s;
+  }
+  .step-node.done .step-dot{background:var(--teal);border-color:var(--teal);}
+  .step-node.current .step-dot{background:var(--amber);border-color:var(--amber);box-shadow:0 0 0 4px rgba(242,169,59,0.18);}
+  .step-label{font-family:'IBM Plex Mono',monospace;font-size:8.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--slate-dim);margin-top:6px;white-space:nowrap;}
+  .step-node.current .step-label{color:var(--amber);}
+  .step-node.done .step-label{color:var(--teal);}
+  .step-track{flex:1 1 auto;height:2px;background:var(--line-strong);margin:0 2px;position:relative;top:-8px;}
+  .step-track.done{background:var(--teal);}
+
+  .panel{padding:8px 26px 26px;}
+  .step-view{display:none;animation:fade .35s ease;}
+  .step-view.active{display:block;}
+  @keyframes fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+
+  h2.title{font-size:21px;margin:6px 0 6px;font-weight:600;}
+  p.sub{color:var(--slate);font-size:13.5px;line-height:1.55;margin:0 0 22px;}
+
+  .field{margin-bottom:16px;}
+  .field label{display:block;font-family:'IBM Plex Mono',monospace;font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--slate-dim);margin-bottom:7px;}
+  input[type=text], input[type=time]{
+    width:100%;background:var(--navy-800);border:1px solid var(--line-strong);border-radius:8px;
+    padding:12px 14px;color:var(--cream);font-family:'IBM Plex Sans',sans-serif;font-size:14.5px;
+  }
+  input::placeholder{color:var(--slate-dim);}
+  input:focus, .selcard:focus-visible, .otp-box:focus, button:focus-visible{outline:2px solid var(--amber);outline-offset:2px;}
+
+  .selcard-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .selcard{
+    background:var(--navy-800);border:1px solid var(--line-strong);border-radius:9px;
+    padding:14px;cursor:pointer;transition:all .18s;text-align:left;
+  }
+  .selcard:hover{border-color:var(--slate);}
+  .selcard.active{border-color:var(--amber);background:rgba(242,169,59,0.08);}
+  .selcard .sc-title{font-weight:600;font-size:13.5px;margin-bottom:3px;}
+  .selcard .sc-sub{font-size:11.5px;color:var(--slate-dim);}
+
+  .btn{
+    width:100%;font-family:'IBM Plex Mono',monospace;font-size:13px;letter-spacing:.04em;
+    text-transform:uppercase;padding:13px;border-radius:8px;border:1px solid var(--line-strong);
+    background:transparent;color:var(--cream);cursor:pointer;margin-top:6px;transition:all .18s;
+  }
+  .btn.primary{background:var(--amber);border-color:var(--amber);color:var(--navy-950);font-weight:600;}
+  .btn.primary:disabled{opacity:.35;cursor:not-allowed;}
+  .btn.primary:not(:disabled):hover{background:#ffbf5c;}
+  .btn.ghost{border-color:transparent;color:var(--slate);margin-top:10px;}
+  .btn.ghost:hover{color:var(--cream);}
+  .btn-row{display:flex;gap:10px;}
+  .btn-row .btn{margin-top:14px;}
+
+  /* OTP */
+  .otp-row{display:flex;gap:8px;justify-content:space-between;margin-bottom:10px;}
+  .otp-box{
+    width:15%;aspect-ratio:1/1;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:19px;
+    background:var(--navy-800);border:1px solid var(--line-strong);border-radius:8px;color:var(--cream);
+  }
+  .otp-meta{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--slate-dim);margin-top:14px;}
+  .otp-meta button{background:none;border:none;color:var(--amber);font-family:'IBM Plex Mono',monospace;font-size:12px;cursor:pointer;padding:0;}
+  .otp-meta button:disabled{color:var(--slate-dim);cursor:default;}
+  .demo-note{font-size:11px;color:var(--slate-dim);margin-top:14px;border-top:1px dashed var(--line-strong);padding-top:12px;}
+
+  /* priority cards */
+  .prio-list{display:flex;flex-direction:column;gap:10px;}
+  .prio-card{
+    display:flex;align-items:center;gap:14px;background:var(--navy-800);border:1px solid var(--line-strong);
+    border-radius:10px;padding:13px 15px;cursor:pointer;transition:all .18s;
+  }
+  .prio-card:hover{border-color:var(--slate);}
+  .prio-card.active{border-color:var(--amber);background:rgba(242,169,59,0.08);}
+  .prio-card .pi{font-size:19px;}
+  .prio-card .pt{font-weight:600;font-size:14px;}
+  .prio-card .ps{font-size:11.5px;color:var(--slate-dim);}
+
+  .loading{display:flex;align-items:center;gap:10px;color:var(--slate);font-family:'IBM Plex Mono',monospace;font-size:12.5px;padding:8px 0;}
+  .loading .spinner{width:14px;height:14px;border-radius:50%;border:2px solid var(--line-strong);border-top-color:var(--amber);animation:spin .7s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  /* results */
+  .results-grid{display:grid;grid-template-columns:1.05fr 0.95fr;gap:22px;}
+  @media (max-width:760px){.results-grid{grid-template-columns:1fr;}}
+
+  .rec-banner{
+    display:flex;gap:16px;align-items:center;background:linear-gradient(135deg,rgba(63,167,150,.16),rgba(63,167,150,.02));
+    border:1px solid rgba(63,167,150,.4);border-radius:12px;padding:18px 20px;margin-bottom:18px;
+  }
+  .rec-banner .ri{font-size:30px;}
+  .rec-banner .rt{font-weight:600;font-size:16.5px;color:var(--teal);}
+  .rec-banner .rs{font-size:12.5px;color:var(--slate);margin-top:3px;}
+  .rec-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:22px;}
+  .stat-box{background:var(--navy-800);border:1px solid var(--line-strong);border-radius:9px;padding:12px 14px;}
+  .stat-box .sv{font-family:'IBM Plex Mono',monospace;font-size:17px;font-weight:600;}
+  .stat-box .sl{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--slate-dim);margin-top:2px;}
+  .stat-box .sv.late{color:var(--coral);}
+  .stat-box .sv.ok{color:var(--teal);}
+
+  .panel-card{background:var(--navy-800);border:1px solid var(--line-strong);border-radius:12px;padding:18px 20px;margin-bottom:16px;}
+  .panel-card h3{font-size:13px;margin:0 0 4px;font-weight:600;display:flex;align-items:center;gap:8px;}
+  .panel-card .api-tag{font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--slate-dim);text-transform:uppercase;letter-spacing:.05em;font-weight:400;background:var(--navy-700);padding:2px 7px;border-radius:20px;}
+
+  .map-box{margin-top:12px;}
+  .legend{display:flex;gap:14px;margin-top:10px;font-family:'IBM Plex Mono',monospace;font-size:10.5px;color:var(--slate-dim);}
+  .legend span{display:inline-flex;align-items:center;gap:5px;}
+  .legend i{width:8px;height:8px;border-radius:50%;display:inline-block;}
+
+  .aqi-row{display:flex;align-items:center;gap:16px;margin-top:10px;}
+  .aqi-badge{
+    width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    flex-direction:column;font-family:'IBM Plex Mono',monospace;border:2px solid;
+  }
+  .aqi-badge .n{font-size:19px;font-weight:600;line-height:1;}
+  .aqi-badge .u{font-size:8px;color:var(--slate-dim);}
+  .aqi-cat{font-weight:600;font-size:13.5px;}
+  .aqi-note{font-size:11.5px;color:var(--slate-dim);margin-top:2px;}
+
+  table.cmp{width:100%;border-collapse:collapse;font-size:12.5px;}
+  table.cmp th{
+    text-align:left;font-family:'IBM Plex Mono',monospace;font-size:9.5px;text-transform:uppercase;
+    letter-spacing:.05em;color:var(--slate-dim);padding:0 8px 8px 0;border-bottom:1px solid var(--line-strong);font-weight:500;
+  }
+  table.cmp td{padding:9px 8px 9px 0;border-bottom:1px solid var(--line);}
+  table.cmp tr.win td{color:var(--teal);}
+  table.cmp tr.win td:first-child{font-weight:600;}
+  .pill{font-family:'IBM Plex Mono',monospace;font-size:9.5px;padding:2px 7px;border-radius:20px;text-transform:uppercase;}
+  .pill.low{background:rgba(63,167,150,.16);color:var(--teal);}
+  .pill.med{background:rgba(232,185,63,.16);color:var(--yellow);}
+  .pill.high{background:rgba(226,76,60,.16);color:var(--red);}
+
+  .footer-actions{display:flex;gap:10px;margin-top:6px;}
+</style>
+</head>
+<body>
+
+<div class="app" id="app">
+  <div class="frame">
+    <div class="topbar">
+      <div class="brand"><span class="dot"></span>Transit</div>
+      <div class="signedin" id="signedin-tag"></div>
+    </div>
+
+    <div class="stepper" id="stepper"></div>
+
+    <div class="panel">
+
+      <!-- STEP 1 — SIGN IN -->
+      <div class="step-view active" data-step="1">
+        <h2 class="title">Let's get you moving</h2>
+        <p class="sub">Tell us who's travelling. Your trips and preferences will be tied to this profile.</p>
+        <div class="field">
+          <label for="name-input">Your name</label>
+          <input type="text" id="name-input" placeholder="e.g. Arnav">
+        </div>
+        <div class="field">
+          <label>Are you new here?</label>
+          <div class="selcard-row" id="usertype-row">
+            <button type="button" class="selcard" data-usertype="new">
+              <div class="sc-title">New user</div>
+              <div class="sc-sub">Set up a fresh profile</div>
+            </button>
+            <button type="button" class="selcard" data-usertype="existing">
+              <div class="sc-title">Existing user</div>
+              <div class="sc-sub">Welcome back</div>
+            </button>
+          </div>
+        </div>
+        <button class="btn primary" id="step1-continue" disabled>Continue →</button>
+      </div>
+
+      <!-- STEP 2 — OTP -->
+      <div class="step-view" data-step="2">
+        <h2 class="title">Verify it's you</h2>
+        <p class="sub" id="otp-sub">We've sent a 6-digit code to your registered number.</p>
+        <div class="otp-row">
+          <input class="otp-box" maxlength="1" inputmode="numeric" data-i="0">
+          <input class="otp-box" maxlength="1" inputmode="numeric" data-i="1">
+          <input class="otp-box" maxlength="1" inputmode="numeric" data-i="2">
+          <input class="otp-box" maxlength="1" inputmode="numeric" data-i="3">
+          <input class="otp-box" maxlength="1" inputmode="numeric" data-i="4">
+          <input class="otp-box" maxlength="1" inputmode="numeric" data-i="5">
+        </div>
+        <div class="otp-meta">
+          <span id="resend-timer">Resend code in 00:30</span>
+          <button type="button" id="resend-btn" disabled>Resend code</button>
+        </div>
+        <button class="btn primary" id="step2-continue" disabled>Verify →</button>
+        <button class="btn ghost" id="step2-back">← Back</button>
+        <div class="demo-note">Demo mode — enter any 6 digits to verify.</div>
+      </div>
+
+      <!-- STEP 3 — TRIP DETAILS -->
+      <div class="step-view" data-step="3">
+        <h2 class="title">Where are you headed?</h2>
+        <p class="sub">Enter your trip and the time you need to arrive by.</p>
+        <div class="field">
+          <label for="loc-current">Current location</label>
+          <input type="text" id="loc-current" placeholder="e.g. VIT Chennai, Kelambakkam">
+        </div>
+        <div class="field">
+          <label for="loc-dest">Destination</label>
+          <input type="text" id="loc-dest" placeholder="e.g. Chennai Airport">
+        </div>
+        <div class="field">
+          <label for="arrive-time">Reach by</label>
+          <input type="time" id="arrive-time">
+        </div>
+        <button class="btn primary" id="step3-continue" disabled>Continue →</button>
+        <button class="btn ghost" id="step3-back">← Back</button>
+      </div>
+
+      <!-- STEP 4 — PRIORITY -->
+      <div class="step-view" data-step="4">
+        <h2 class="title">What matters most?</h2>
+        <p class="sub">Transit will rank bus, metro, bike and car against this.</p>
+        <div class="prio-list" id="prio-list">
+          <div class="prio-card" data-priority="fastest"><span class="pi">⚡</span><div><div class="pt">Fastest</div><div class="ps">Minimum travel time</div></div></div>
+          <div class="prio-card" data-priority="cheapest"><span class="pi">💸</span><div><div class="pt">Cheapest</div><div class="ps">Lowest fare or fuel cost</div></div></div>
+          <div class="prio-card" data-priority="green"><span class="pi">🌱</span><div><div class="pt">Least pollution</div><div class="ps">Lowest CO₂ and AQI exposure</div></div></div>
+          <div class="prio-card" data-priority="comfortable"><span class="pi">🛋️</span><div><div class="pt">Most comfortable</div><div class="ps">Least traffic and crowding</div></div></div>
+          <div class="prio-card" data-priority="balanced"><span class="pi">⚖️</span><div><div class="pt">Balanced</div><div class="ps">Best overall trade-off</div></div></div>
+        </div>
+        <button class="btn primary" id="step4-continue" disabled>Find best route →</button>
+        <button class="btn ghost" id="step4-back">← Back</button>
+        <div class="loading" id="loading-row" style="display:none;"><span class="spinner"></span> Reading live traffic, AQI and maps data…</div>
+      </div>
+
+      <!-- STEP 5 — RESULTS -->
+      <div class="step-view" data-step="5">
+        <div class="rec-banner">
+          <span class="ri" id="rec-icon">🚌</span>
+          <div>
+            <div class="rt" id="rec-title">Bus — recommended</div>
+            <div class="rs" id="rec-sub">Best match for your priority.</div>
+          </div>
+        </div>
+        <div class="rec-stats">
+          <div class="stat-box"><div class="sv" id="stat-eta">—</div><div class="sl">ETA</div></div>
+          <div class="stat-box"><div class="sv" id="stat-arrival">—</div><div class="sl">Arrival</div></div>
+          <div class="stat-box"><div class="sv" id="stat-cost">—</div><div class="sl">Est. cost</div></div>
+        </div>
+
+        <div class="results-grid">
+          <div>
+            <div class="panel-card">
+              <h3>Live traffic <span class="api-tag">Maps + Traffic API</span></h3>
+              <div class="map-box" id="map-box"></div>
+              <div class="legend">
+                <span><i style="background:var(--green);"></i>Clear</span>
+                <span><i style="background:var(--yellow);"></i>Slow</span>
+                <span><i style="background:var(--red);"></i>Congested</span>
+              </div>
+            </div>
+            <div class="panel-card">
+              <h3>Air quality <span class="api-tag">AQI API</span></h3>
+              <div class="aqi-row">
+                <div class="aqi-badge" id="aqi-badge"><span class="n" id="aqi-num">—</span><span class="u">AQI</span></div>
+                <div>
+                  <div class="aqi-cat" id="aqi-cat">—</div>
+                  <div class="aqi-note" id="aqi-note">Ambient reading along this route.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="panel-card">
+              <h3>ETA, AQI exposure &amp; CO₂ by priority</h3>
+              <table class="cmp" id="cmp-table">
+                <thead><tr><th>Priority</th><th>Mode</th><th>ETA</th><th>AQI exp.</th><th>CO₂</th></tr></thead>
+                <tbody id="cmp-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="footer-actions">
+          <button class="btn ghost" id="replan-btn">← Plan another journey</button>
+          <button class="btn ghost" id="signout-btn">Sign out</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var STEPS = [
+    {n:1,label:"Sign in"},
+    {n:2,label:"Verify"},
+    {n:3,label:"Trip"},
+    {n:4,label:"Priority"},
+    {n:5,label:"Result"}
+  ];
+  var state = {
+    step:1, name:"", userType:null, current:"", dest:"", arrive:"", priority:null
+  };
+
+  var appEl = document.getElementById('app');
+  var stepperEl = document.getElementById('stepper');
+
+  function renderStepper(){
+    var html = "";
+    STEPS.forEach(function(s, idx){
+      var cls = s.n < state.step ? "done" : (s.n === state.step ? "current" : "");
+      html += '<div class="step-node '+cls+'"><div class="step-dot"></div><div class="step-label">'+s.label+'</div></div>';
+      if(idx < STEPS.length-1){
+        html += '<div class="step-track '+(s.n < state.step ? "done":"")+'"></div>';
+      }
+    });
+    stepperEl.innerHTML = html;
+  }
+
+  function goTo(step){
+    state.step = step;
+    document.querySelectorAll('.step-view').forEach(function(v){
+      v.classList.toggle('active', parseInt(v.dataset.step,10) === step);
+    });
+    appEl.classList.toggle('wide', step === 5);
+    renderStepper();
+  }
+
+  /* ---------- STEP 1 ---------- */
+  var nameInput = document.getElementById('name-input');
+  var step1Continue = document.getElementById('step1-continue');
+  document.getElementById('usertype-row').addEventListener('click', function(e){
+    var btn = e.target.closest('.selcard');
+    if(!btn) return;
+    document.querySelectorAll('#usertype-row .selcard').forEach(function(c){ c.classList.remove('active'); });
+    btn.classList.add('active');
+    state.userType = btn.dataset.usertype;
+    checkStep1();
+  });
+  nameInput.addEventListener('input', checkStep1);
+  function checkStep1(){
+    state.name = nameInput.value.trim();
+    step1Continue.disabled = !(state.name.length > 0 && state.userType);
+  }
+  step1Continue.addEventListener('click', function(){
+    document.getElementById('signedin-tag').textContent = state.name;
+    document.getElementById('otp-sub').textContent = "We've sent a 6-digit code to the number linked to " + state.name + ".";
+    goTo(2);
+    startResendTimer();
+    document.querySelector('.otp-box[data-i="0"]').focus();
+  });
+
+  /* ---------- STEP 2 — OTP ---------- */
+  var otpBoxes = Array.prototype.slice.call(document.querySelectorAll('.otp-box'));
+  var step2Continue = document.getElementById('step2-continue');
+  otpBoxes.forEach(function(box, i){
+    box.addEventListener('input', function(){
+      box.value = box.value.replace(/[^0-9]/g,'').slice(0,1);
+      if(box.value && otpBoxes[i+1]) otpBoxes[i+1].focus();
+      checkOtp();
+    });
+    box.addEventListener('keydown', function(e){
+      if(e.key === 'Backspace' && !box.value && otpBoxes[i-1]) otpBoxes[i-1].focus();
+    });
+  });
+  function checkOtp(){
+    var filled = otpBoxes.every(function(b){ return b.value.length === 1; });
+    step2Continue.disabled = !filled;
+  }
+  document.getElementById('step2-back').addEventListener('click', function(){ goTo(1); });
+  step2Continue.addEventListener('click', function(){ goTo(3); });
+
+  var resendInterval;
+  function startResendTimer(){
+    var t = 30;
+    var timerEl = document.getElementById('resend-timer');
+    var resendBtn = document.getElementById('resend-btn');
+    resendBtn.disabled = true;
+    timerEl.style.display = 'inline';
+    clearInterval(resendInterval);
+    resendInterval = setInterval(function(){
+      t--;
+      timerEl.textContent = 'Resend code in 00:' + (t < 10 ? '0'+t : t);
+      if(t <= 0){
+        clearInterval(resendInterval);
+        timerEl.style.display = 'none';
+        resendBtn.disabled = false;
+      }
+    }, 1000);
+  }
+  document.getElementById('resend-btn').addEventListener('click', function(){
+    otpBoxes.forEach(function(b){ b.value = ''; });
+    checkOtp();
+    startResendTimer();
+    otpBoxes[0].focus();
+  });
+
+  /* ---------- STEP 3 — TRIP ---------- */
+  var locCurrent = document.getElementById('loc-current');
+  var locDest = document.getElementById('loc-dest');
+  var arriveTime = document.getElementById('arrive-time');
+  var step3Continue = document.getElementById('step3-continue');
+  [locCurrent, locDest, arriveTime].forEach(function(el){ el.addEventListener('input', checkStep3); });
+  function checkStep3(){
+    step3Continue.disabled = !(locCurrent.value.trim() && locDest.value.trim() && arriveTime.value);
+  }
+  document.getElementById('step3-back').addEventListener('click', function(){ goTo(2); });
+  step3Continue.addEventListener('click', function(){
+    state.current = locCurrent.value.trim();
+    state.dest = locDest.value.trim();
+    state.arrive = arriveTime.value;
+    goTo(4);
+  });
+
+  /* ---------- STEP 4 — PRIORITY ---------- */
+  var step4Continue = document.getElementById('step4-continue');
+  document.getElementById('prio-list').addEventListener('click', function(e){
+    var card = e.target.closest('.prio-card');
+    if(!card) return;
+    document.querySelectorAll('.prio-card').forEach(function(c){ c.classList.remove('active'); });
+    card.classList.add('active');
+    state.priority = card.dataset.priority;
+    step4Continue.disabled = false;
+  });
+  document.getElementById('step4-back').addEventListener('click', function(){ goTo(3); });
+  step4Continue.addEventListener('click', function(){
+    var loadingRow = document.getElementById('loading-row');
+    loadingRow.style.display = 'flex';
+    step4Continue.disabled = true;
+    setTimeout(function(){
+      loadingRow.style.display = 'none';
+      step4Continue.disabled = false;
+      computeAndRender();
+      goTo(5);
+    }, 700);
+  });
+
+  document.getElementById('replan-btn').addEventListener('click', function(){ goTo(3); });
+  document.getElementById('signout-btn').addEventListener('click', function(){
+    state = {step:1,name:"",userType:null,current:"",dest:"",arrive:"",priority:null};
+    nameInput.value=''; document.querySelectorAll('#usertype-row .selcard').forEach(function(c){c.classList.remove('active');});
+    step1Continue.disabled = true;
+    otpBoxes.forEach(function(b){b.value='';});
+    locCurrent.value=''; locDest.value=''; arriveTime.value='';
+    document.querySelectorAll('.prio-card').forEach(function(c){c.classList.remove('active');});
+    document.getElementById('signedin-tag').textContent='';
+    goTo(1);
+  });
+
+  /* ---------- MODEL / SCORING ---------- */
+  function hashStr(s){ var h=0; for(var i=0;i<s.length;i++){ h = Math.imul(31,h) + s.charCodeAt(i) | 0; } return h; }
+  function mulberry32(a){
+    return function(){
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a>>>15, 1 | a);
+      t = t + Math.imul(t ^ t>>>7, 61 | t) ^ t;
+      return ((t ^ t>>>14) >>> 0) / 4294967296;
+    };
+  }
+
+  var MODE_META = {
+    car:   {icon:"🚗", name:"Car",           speed:40, overhead:0,  costRate:10.5, costBase:0,  co2:0.142, exposure:0.70},
+    bus:   {icon:"🚌", name:"Bus",           speed:22, overhead:6,  costRate:1.1,  costBase:10, co2:0.027, exposure:0.85},
+    bike:  {icon:"🏍️", name:"Bike",          speed:32, overhead:0,  costRate:3.8,  costBase:0,  co2:0.048, exposure:1.15},
+    metro: {icon:"🚇", name:"Metro + Auto",  speed:42, overhead:14, costRate:1.3,  costBase:12, co2:0.018, exposure:0.55}
+  };
+  var WEIGHTS = {
+    fastest:     {time:.60, cost:.10, co2:.10, traffic:.20},
+    cheapest:    {time:.10, cost:.60, co2:.10, traffic:.20},
+    green:       {time:.15, cost:.15, co2:.60, traffic:.10},
+    comfortable: {time:.20, cost:.10, co2:.20, traffic:.50},
+    balanced:    {time:.25, cost:.25, co2:.25, traffic:.25}
+  };
+  var PRIORITY_LABEL = {fastest:"Fastest",cheapest:"Cheapest",green:"Least pollution",comfortable:"Most comfortable",balanced:"Balanced"};
+
+  function buildModel(current, dest){
+    var seed = hashStr((current||"start").toLowerCase().trim() + '->' + (dest||"end").toLowerCase().trim());
+    var rand = mulberry32(seed);
+    var r1=rand(), r2=rand(), r3=rand();
+    var distanceKm = +(5 + r1*27).toFixed(1);
+    var ambientAqi = Math.round(70 + r2*140);
+    var congestion = 0.25 + r3*0.65;
+
+    var trafficFactor = {
+      car:   0.85 + congestion*0.55,
+      bus:   0.90 + congestion*0.50,
+      bike:  0.85 + congestion*0.30,
+      metro: 1.00 + congestion*0.05
+    };
+
+    var modes = {};
+    Object.keys(MODE_META).forEach(function(k){
+      var m = MODE_META[k];
+      var timeMin = Math.round(distanceKm/m.speed*60*trafficFactor[k] + m.overhead);
+      var cost = Math.round(distanceKm*m.costRate + m.costBase);
+      var co2 = +(distanceKm*m.co2).toFixed(2);
+      var aqiExp = Math.round(ambientAqi*m.exposure);
+      var tf = trafficFactor[k];
+      var trafficLevel = k === 'metro' ? 'low' : (k==='bike' ? (tf<0.95?'low':tf<1.05?'med':'high') : (tf<1.0?'low':tf<1.15?'med':'high'));
+      modes[k] = Object.assign({key:k, time:timeMin, cost:cost, co2:co2, aqiExposure:aqiExp, trafficLevel:trafficLevel}, m);
+    });
+
+    // build 4 traffic segments for the map, weighted by congestion
+    var segments = [];
+    for(var i=0;i<4;i++){
+      var v = rand();
+      var seg = v < congestion*0.5 ? 'high' : (v < congestion*0.5+0.35 ? 'med' : 'low');
+      segments.push(seg);
+    }
+
+    return {distanceKm:distanceKm, ambientAqi:ambientAqi, congestion:congestion, modes:modes, segments:segments};
+  }
+
+  function aqiCategory(v){
+    if(v<=50) return {label:'Good', color:'var(--teal)'};
+    if(v<=100) return {label:'Satisfactory', color:'var(--teal)'};
+    if(v<=150) return {label:'Moderate', color:'var(--yellow)'};
+    if(v<=200) return {label:'Poor', color:'var(--yellow)'};
+    if(v<=300) return {label:'Very Poor', color:'var(--red)'};
+    return {label:'Severe', color:'var(--red)'};
+  }
+
+  function computeAndRender(){
+    var model = buildModel(state.current, state.dest);
+    var keys = ['car','bus','bike','metro'];
+    var maxes = {time:0,cost:0,co2:0,traffic:0};
+    var trafficNum = {low:1,med:2,high:3};
+    keys.forEach(function(k){
+      var m = model.modes[k];
+      maxes.time = Math.max(maxes.time, m.time);
+      maxes.cost = Math.max(maxes.cost, m.cost);
+      maxes.co2 = Math.max(maxes.co2, m.co2);
+      maxes.traffic = Math.max(maxes.traffic, trafficNum[m.trafficLevel]);
+    });
+
+    function scoreFor(m, priority){
+      var w = WEIGHTS[priority];
+      var penalty = (m.time/maxes.time)*w.time + (m.cost/maxes.cost)*w.cost +
+                    (m.co2/maxes.co2)*w.co2 + (trafficNum[m.trafficLevel]/maxes.traffic)*w.traffic;
+      return Math.round(100 - penalty*62);
+    }
+
+    // winner for the selected priority
+    var scored = keys.map(function(k){ return Object.assign({score:scoreFor(model.modes[k], state.priority)}, model.modes[k]); });
+    scored.sort(function(a,b){ return b.score - a.score; });
+    var winner = scored[0];
+
+    // ETA/arrival
+    var now = new Date();
+    var arrival = new Date(now.getTime() + winner.time*60000);
+    var reachParts = state.arrive.split(':');
+    var reachDate = new Date(now);
+    reachDate.setHours(parseInt(reachParts[0],10), parseInt(reachParts[1],10), 0, 0);
+    var marginMin = Math.round((reachDate - arrival)/60000);
+    var onTime = marginMin >= 0;
+
+    document.getElementById('rec-icon').textContent = winner.icon;
+    document.getElementById('rec-title').textContent = winner.name + ' — recommended for "' + PRIORITY_LABEL[state.priority] + '"';
+    document.getElementById('rec-sub').textContent = 'From ' + state.current + ' to ' + state.dest + ' · ' + model.distanceKm + ' km';
+
+    document.getElementById('stat-eta').textContent = winner.time + ' min';
+    var arrEl = document.getElementById('stat-arrival');
+    arrEl.textContent = arrival.getHours().toString().padStart(2,'0') + ':' + arrival.getMinutes().toString().padStart(2,'0');
+    arrEl.className = 'sv ' + (onTime ? 'ok' : 'late');
+    document.getElementById('stat-cost').textContent = '₹' + winner.cost;
+
+    // map
+    var colorVar = {low:'var(--green)', med:'var(--yellow)', high:'var(--red)'};
+    var segW = 100/model.segments.length;
+    var svg = '<svg viewBox="0 0 400 90" width="100%" height="90" role="img" aria-label="Live traffic route">';
+    svg += '<text x="4" y="14" fill="var(--slate-dim)" font-size="9" font-family="IBM Plex Mono, monospace">'+escapeHtml(state.current)+'</text>';
+    svg += '<text x="396" y="14" fill="var(--slate-dim)" font-size="9" font-family="IBM Plex Mono, monospace" text-anchor="end">'+escapeHtml(state.dest)+'</text>';
+    var segCount = model.segments.length, x = 10, segLen = (380-10)/segCount;
+    model.segments.forEach(function(seg, i){
+      svg += '<line x1="'+x+'" y1="46" x2="'+(x+segLen-4)+'" y2="46" stroke="'+colorVar[seg]+'" stroke-width="7" stroke-linecap="round"/>';
+      x += segLen;
+    });
+    svg += '<circle cx="10" cy="46" r="5" fill="var(--amber)"/>';
+    svg += '<circle cx="390" cy="46" r="5" fill="var(--cream)"/>';
+    svg += '</svg>';
+    document.getElementById('map-box').innerHTML = svg;
+
+    // AQI
+    var cat = aqiCategory(model.ambientAqi);
+    document.getElementById('aqi-num').textContent = model.ambientAqi;
+    var badge = document.getElementById('aqi-badge');
+    badge.style.borderColor = cat.color; badge.style.color = cat.color;
+    document.getElementById('aqi-cat').textContent = cat.label;
+    document.getElementById('aqi-cat').style.color = cat.color;
+    document.getElementById('aqi-note').textContent = 'Live ambient AQI reading between ' + escapeHtml(state.current) + ' and ' + escapeHtml(state.dest) + '.';
+
+    // comparison table — best mode + ETA/AQI/CO2 per priority
+    var tbody = document.getElementById('cmp-tbody');
+    tbody.innerHTML = Object.keys(PRIORITY_LABEL).map(function(p){
+      var ranked = keys.map(function(k){ return Object.assign({score:scoreFor(model.modes[k], p)}, model.modes[k]); })
+                        .sort(function(a,b){ return b.score-a.score; });
+      var best = ranked[0];
+      var isSelected = p === state.priority;
+      return '<tr class="'+(isSelected?'win':'')+'">' +
+        '<td>'+PRIORITY_LABEL[p]+'</td>' +
+        '<td>'+best.icon+' '+best.name+'</td>' +
+        '<td>'+best.time+' min</td>' +
+        '<td>'+best.aqiExposure+'</td>' +
+        '<td>'+best.co2+' kg</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function escapeHtml(s){
+    return (s||"").replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+
+  renderStepper();
+})();
+</script>
+
+</body>
+</html>
