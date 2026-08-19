@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transit — Plan your journey</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- Mapbox GL JS — used for the live traffic map on the results screen -->
+<link href="https://api.mapbox.com/mapbox-gl-js/v3.7.0/mapbox-gl.css" rel="stylesheet">
+<script src="https://api.mapbox.com/mapbox-gl-js/v3.7.0/mapbox-gl.js"></script>
+<style>
+  :root{
+    --navy-950:#0A1720; --navy-900:#0E1E29; --navy-800:#132631; --navy-700:#1C3542;
+    --cream:#F1EDE3; --slate:#8FA6B3; --slate-dim:#5D7684;
+    --amber:#F2A93B; --teal:#3FA796; --coral:#E8654F; --red:#E24C3C; --yellow:#E8B93F; --green:#3FA796;
+    --line:rgba(241,237,227,0.10); --line-strong:rgba(241,237,227,0.18);
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;min-height:100vh;background:var(--navy-950);color:var(--cream);
+    font-family:'IBM Plex Sans',sans-serif;-webkit-font-smoothing:antialiased;
+    background-image:
+      radial-gradient(circle at 1px 1px, rgba(241,237,227,0.055) 1px, transparent 1px);
+    background-size:26px 26px;
+    display:flex;align-items:flex-start;justify-content:center;padding:48px 18px;
+  }
+  h1,h2,.display{font-family:'Space Grotesk',sans-serif;}
+  .mono{font-family:'IBM Plex Mono',monospace;}
+  @media (prefers-reduced-motion: reduce){*{animation-duration:.001ms!important;transition-duration:.001ms!important;}}
+
+  .app{width:100%;max-width:420px;transition:max-width .35s ease;}
+  .app.wide{max-width:920px;}
+
+  .frame{
+    background:var(--navy-900);border:1px solid var(--line-strong);border-radius:16px;
+    box-shadow:0 40px 80px -40px rgba(0,0,0,0.65);overflow:hidden;
+  }
+  .topbar{display:flex;align-items:center;justify-content:space-between;padding:20px 24px 0;}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:16px;}
+  .brand .dot{width:8px;height:8px;border-radius:2px;background:var(--amber);animation:blink 2.2s steps(1) infinite;}
+  @keyframes blink{0%,49%{opacity:1;}50%,100%{opacity:.25;}}
+  .signedin{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--slate-dim);}
+
+  /* stepper — metro line */
+  .stepper{display:flex;align-items:center;padding:22px 26px 4px;gap:0;}
+  .step-node{display:flex;flex-direction:column;align-items:center;position:relative;flex:0 0 auto;}
+  .step-dot{
+    width:11px;height:11px;border-radius:50%;background:var(--navy-700);
+    border:2px solid var(--line-strong);transition:all .3s;
+  }
+  .step-node.done .step-dot{background:var(--teal);border-color:var(--teal);}
+  .step-node.current .step-dot{background:var(--amber);border-color:var(--amber);box-shadow:0 0 0 4px rgba(242,169,59,0.18);}
+  .step-label{font-family:'IBM Plex Mono',monospace;font-size:8.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--slate-dim);margin-top:6px;white-space:nowrap;}
+  .step-node.current .step-label{color:var(--amber);}
+  .step-node.done .step-label{color:var(--teal);}
+  .step-track{flex:1 1 auto;height:2px;background:var(--line-strong);margin:0 2px;position:relative;top:-8px;}
+  .step-track.done{background:var(--teal);}
+
+  .panel{padding:8px 26px 26px;}
+  .step-view{display:none;animation:fade .35s ease;}
+  .step-view.active{display:block;}
+  @keyframes fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+
+  h2.title{font-size:21px;margin:6px 0 6px;font-weight:600;}
+  p.sub{color:var(--slate);font-size:13.5px;line-height:1.55;margin:0 0 22px;}
+
+  .field{margin-bottom:16px;}
+  .field label{display:block;font-family:'IBM Plex Mono',monospace;font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--slate-dim);margin-bottom:7px;}
+  input[type=text], input[type=time]{
+    width:100%;background:var(--navy-800);border:1px solid var(--line-strong);border-radius:8px;
+    padding:12px 14px;color:var(--cream);font-family:'IBM Plex Sans',sans-serif;font-size:14.5px;
+  }
+  input::placeholder{color:var(--slate-dim);}
+  input:focus, .selcard:focus-visible, .otp-box:focus, button:focus-visible{outline:2px solid var(--amber);outline-offset:2px;}
+
+  .selcard-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .selcard{
+    background:var(--navy-800);border:1px solid var(--line-strong);border-radius:9px;
+    padding:14px;cursor:pointer;transition:all .18s;text-align:left;
+  }
+  .selcard:hover{border-color:var(--slate);}
+  .selcard.active{border-color:var(--amber);background:rgba(242,169,59,0.08);}
+  .selcard .sc-title{font-weight:600;font-size:13.5px;margin-bottom:3px;}
+  .selcard .sc-sub{font-size:11.5px;color:var(--slate-dim);}
+
+  .btn{
+    width:100%;font-family:'IBM Plex Mono',monospace;font-size:13px;letter-spacing:.04em;
+    text-transform:uppercase;padding:13px;border-radius:8px;border:1px solid var(--line-strong);
+    background:transparent;color:var(--cream);cursor:pointer;margin-top:6px;transition:all .18s;
+  }
+  .btn.primary{background:var(--amber);border-color:var(--amber);color:var(--navy-950);font-weight:600;}
+  .btn.primary:disabled{opacity:.35;cursor:not-allowed;}
+  .btn.primary:not(:disabled):hover{background:#ffbf5c;}
+  .btn.ghost{border-color:transparent;color:var(--slate);margin-top:10px;}
+  .btn.ghost:hover{color:var(--cream);}
+  .btn-row{display:flex;gap:10px;}
+  .btn-row .btn{margin-top:14px;}
+
+  /* OTP */
+  .otp-row{display:flex;gap:8px;justify-content:space-between;margin-bottom:10px;}
+  .otp-box{
+    width:15%;aspect-ratio:1/1;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:19px;
+    background:var(--navy-800);border:1px solid var(--line-strong);border-radius:8px;color:var(--cream);
+  }
+  .otp-meta{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--slate-dim);margin-top:14px;}
+  .otp-meta button{background:none;border:none;color:var(--amber);font-family:'IBM Plex Mono',monospace;font-size:12px;cursor:pointer;padding:0;}
+  .otp-meta button:disabled{color:var(--slate-dim);cursor:default;}
+  .demo-note{font-size:11px;color:var(--slate-dim);margin-top:14px;border-top:1px dashed var(--line-strong);padding-top:12px;}
+
+  /* priority cards */
+  .prio-list{display:flex;flex-direction:column;gap:10px;}
+  .prio-card{
+    display:flex;align-items:center;gap:14px;background:var(--navy-800);border:1px solid var(--line-strong);
+    border-radius:10px;padding:13px 15px;cursor:pointer;transition:all .18s;
+  }
+  .prio-card:hover{border-color:var(--slate);}
+  .prio-card.active{border-color:var(--amber);background:rgba(242,169,59,0.08);}
+  .prio-card .pi{font-size:19px;}
+  .prio-card .pt{font-weight:600;font-size:14px;}
+  .prio-card .ps{font-size:11.5px;color:var(--slate-dim);}
+
+  .loading{display:flex;align-items:center;gap:10px;color:var(--slate);font-family:'IBM Plex Mono',monospace;font-size:12.5px;padding:8px 0;}
+  .loading .spinner{width:14px;height:14px;border-radius:50%;border:2px solid var(--line-strong);border-top-color:var(--amber);animation:spin .7s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  /* results */
+  .results-grid{display:grid;grid-template-columns:1.05fr 0.95fr;gap:22px;}
+  @media (max-width:760px){.results-grid{grid-template-columns:1fr;}}
+
+  .rec-banner{
+    display:flex;gap:16px;align-items:center;background:linear-gradient(135deg,rgba(63,167,150,.16),rgba(63,167,150,.02));
+    border:1px solid rgba(63,167,150,.4);border-radius:12px;padding:18px 20px;margin-bottom:18px;
+  }
+  .rec-banner .ri{font-size:30px;}
+  .rec-banner .rt{font-weight:600;font-size:16.5px;color:var(--teal);}
+  .rec-banner .rs{font-size:12.5px;color:var(--slate);margin-top:3px;}
+  .rec-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:22px;}
+  @media (max-width:520px){.rec-stats{grid-template-columns:repeat(2,1fr);}}
+
+  /* live maps */
+  .gmap{width:100%;border-radius:8px;overflow:hidden;background:var(--navy-800);}
+  #trip-preview-map{height:190px;}
+  #result-map{height:230px;}
+  .preview-hint{font-size:11px;color:var(--slate-dim);margin-top:8px;}
+  .key-banner{
+    background:rgba(232,101,79,0.1);border:1px solid rgba(232,101,79,0.35);border-radius:9px;
+    padding:10px 13px;font-size:11.5px;color:var(--coral);line-height:1.5;margin-bottom:14px;
+  }
+  .key-banner code{font-family:'IBM Plex Mono',monospace;font-size:10.5px;background:rgba(241,237,227,0.08);padding:1px 5px;border-radius:4px;}
+  .stat-box{background:var(--navy-800);border:1px solid var(--line-strong);border-radius:9px;padding:12px 14px;}
+  .stat-box .sv{font-family:'IBM Plex Mono',monospace;font-size:17px;font-weight:600;}
+  .stat-box .sl{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--slate-dim);margin-top:2px;}
+  .stat-box .sv.late{color:var(--coral);}
+  .stat-box .sv.ok{color:var(--teal);}
+
+  .panel-card{background:var(--navy-800);border:1px solid var(--line-strong);border-radius:12px;padding:18px 20px;margin-bottom:16px;}
+  .panel-card h3{font-size:13px;margin:0 0 4px;font-weight:600;display:flex;align-items:center;gap:8px;}
+  .panel-card .api-tag{font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--slate-dim);text-transform:uppercase;letter-spacing:.05em;font-weight:400;background:var(--navy-700);padding:2px 7px;border-radius:20px;}
+
+  .map-box{margin-top:12px;}
+  .legend{display:flex;gap:14px;margin-top:10px;font-family:'IBM Plex Mono',monospace;font-size:10.5px;color:var(--slate-dim);}
+  .legend span{display:inline-flex;align-items:center;gap:5px;}
+  .legend i{width:8px;height:8px;border-radius:50%;display:inline-block;}
+
+  .aqi-row{display:flex;align-items:center;gap:16px;margin-top:10px;}
+  .aqi-badge{
+    width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    flex-direction:column;font-family:'IBM Plex Mono',monospace;border:2px solid;
+  }
+  .aqi-badge .n{font-size:19px;font-weight:600;line-height:1;}
+  .aqi-badge .u{font-size:8px;color:var(--slate-dim);}
+  .aqi-cat{font-weight:600;font-size:13.5px;}
+  .aqi-note{font-size:11.5px;color:var(--slate-dim);margin-top:2px;}
+
+  table.cmp{width:100%;border-collapse:collapse;font-size:12.5px;}
+  table.cmp th{
+    text-align:left;font-family:'IBM Plex Mono',monospace;font-size:9.5px;text-transform:uppercase;
+    letter-spacing:.05em;color:var(--slate-dim);padding:0 8px 8px 0;border-bottom:1px solid var(--line-strong);font-weight:500;
+  }
+  table.cmp td{padding:9px 8px 9px 0;border-bottom:1px solid var(--line);}
+  table.cmp tr.win td{color:var(--teal);}
+  table.cmp tr.win td:first-child{font-weight:600;}
+  .pill{font-family:'IBM Plex Mono',monospace;font-size:9.5px;padding:2px 7px;border-radius:20px;text-transform:uppercase;}
+  .pill.low{background:rgba(63,167,150,.16);color:var(--teal);}
+  .pill.med{background:rgba(232,185,63,.16);color:var(--yellow);}
+  .pill.high{background:rgba(226,76,60,.16);color:var(--red);}
+
+  .footer-actions{display:flex;gap:10px;margin-top:6px;}
+
+  /* live plan monitor */
+  .monitor-card{
+    border-color:rgba(242,169,59,.4);background:linear-gradient(135deg,rgba(242,169,59,.08),rgba(242,169,59,.01));
+  }
+  .monitor-flow{display:flex;flex-direction:column;margin-top:8px;}
+  .mflow-step{display:flex;align-items:center;gap:12px;opacity:0;max-height:0;overflow:hidden;transition:opacity .35s ease;}
+  .mflow-step.show{opacity:1;max-height:60px;padding:6px 0;}
+  .mflow-step .mi{
+    width:30px;height:30px;border-radius:50%;background:var(--navy-800);border:1.5px solid var(--line-strong);
+    display:flex;align-items:center;justify-content:center;font-size:15px;flex:0 0 auto;transition:all .3s;
+  }
+  .mflow-step.active .mi{border-color:var(--amber);box-shadow:0 0 0 4px rgba(242,169,59,.16);}
+  .mflow-step.done .mi{border-color:var(--teal);background:rgba(63,167,150,.14);}
+  .mflow-step.alert .mi{border-color:var(--coral);background:rgba(232,101,79,.14);}
+  .mflow-step .mt{font-size:12.5px;color:var(--slate);}
+  .mflow-step .mt b{font-weight:600;color:var(--cream);}
+  .mflow-step.done .mt b{color:var(--teal);}
+  .mflow-step.alert .mt b{color:var(--coral);}
+  .mflow-connector{width:1px;height:14px;background:var(--line-strong);margin-left:15px;opacity:0;transition:opacity .3s;}
+  .mflow-connector.show{opacity:1;}
+  .monitor-spin{width:11px;height:11px;border-radius:50%;border:2px solid var(--line-strong);border-top-color:var(--amber);animation:spin .7s linear infinite;display:inline-block;margin-left:6px;vertical-align:middle;}
+</style>
+</head>
+<body>
+
+<div class="app" id="app">
+  <div class="frame">
+    <div class="topbar">
+      <div class="brand"><span class="dot"></span>Transit</div>
+      <div class="signedin" id="signedin-tag"></div>
+    </div>
+
+    <div class="stepper" id="stepper"></div>
+
+    <div class="panel">
+
+      <!-- STEP 1 — SIGN IN -->
+      <div class="step-view active" data-step="1">
+        <h2 class="title">Let's get you moving</h2>
+        <p class="sub">Tell us who's travelling. Your trips and preferences will be tied to this profile.</p>
+        <div class="field">
+          <label for="name-input">Your name</label>
+          <input type="text" id="name-input" placeholder="e.g. Arnav">
+        </div>
+        <div class="field">
+          <label>Are you new here?</label>
+          <div class="selcard-row" id="usertype-row">
+            <button type="button" class="selcard" data-usertype="new">
+              <div class="sc-title">New user</div>
+              <div class="sc-sub">Set up a fresh profile</div>
+            </button>
+            <button type="button" class="selcard" data-usertype="existing">
+              <div class="sc-title">Existing user</div>
+              <div class="sc-sub">Welcome back</div>
+            </button>
+          </div>
+        </div>
+        <button class="btn primary" id="step1-continue" disabled>Continue →</button>
+      </div>
+
+      <!-- STEP 2 — OTP -->
+      <div class="step-view" data-step="2">
+        <h2 class="title">Verify it's you</h2>
+        <p class="sub" id="otp-sub">We've sent a 6-digit code to your registered number.</p>
+        <div class="otp-row">
+          <input class="otp-box" maxlength="1" inputmode="numeric" data-i="0">
+          <input class="otp-box" maxlength="1" inputmode="numeric" data-i="1">
+          <input class="otp-box" maxlength="1" inputmode="numeric" data-i="2">
+          <input class="otp-box" maxlength="1" inputmode="numeric" data-i="3">
+          <input class="otp-box" maxlength="1" inputmode="numeric" data-i="4">
+          <input class="otp-box" maxlength="1" inputmode="numeric" data-i="5">
+        </div>
+        <div class="otp-meta">
+          <span id="resend-timer">Resend code in 00:30</span>
+          <button type="button" id="resend-btn" disabled>Resend code</button>
+        </div>
+        <button class="btn primary" id="step2-continue" disabled>Verify →</button>
+        <button class="btn ghost" id="step2-back">← Back</button>
+        <div class="demo-note">Demo mode — enter any 6 digits to verify.</div>
+      </div>
+
+      <!-- STEP 3 — TRIP DETAILS -->
+      <div class="step-view" data-step="3">
+        <h2 class="title">Where are you headed?</h2>
+        <p class="sub">Enter your trip and the time you need to arrive by.</p>
+        <div class="key-banner" id="key-banner" style="display:none;"></div>
+        <div class="field">
+          <label for="loc-current">Current location</label>
+          <input type="text" id="loc-current" placeholder="e.g. VIT Chennai, Kelambakkam" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="loc-dest">Destination</label>
+          <input type="text" id="loc-dest" placeholder="e.g. Chennai Airport" autocomplete="off">
+        </div>
+        <div class="panel-card" id="trip-preview-card" style="display:none;">
+          <h3>Route preview <span class="api-tag">Maps + Places API</span></h3>
+          <div class="gmap" id="trip-preview-map"></div>
+          <div class="preview-hint" id="preview-distance">—</div>
+        </div>
+        <div class="field">
+          <label for="arrive-time">Reach by</label>
+          <input type="time" id="arrive-time">
+        </div>
+        <button class="btn primary" id="step3-continue" disabled>Continue →</button>
+        <button class="btn ghost" id="step3-back">← Back</button>
+      </div>
+
+      <!-- STEP 4 — PRIORITY -->
+      <div class="step-view" data-step="4">
+        <h2 class="title">What matters most?</h2>
+        <p class="sub">Transit will rank bus, metro, bike and car against this.</p>
+        <div class="prio-list" id="prio-list">
+          <div class="prio-card" data-priority="fastest"><span class="pi">⚡</span><div><div class="pt">Fastest</div><div class="ps">Minimum travel time</div></div></div>
+          <div class="prio-card" data-priority="cheapest"><span class="pi">💸</span><div><div class="pt">Cheapest</div><div class="ps">Lowest fare or fuel cost</div></div></div>
+          <div class="prio-card" data-priority="green"><span class="pi">🌱</span><div><div class="pt">Least pollution</div><div class="ps">Lowest CO₂ and AQI exposure</div></div></div>
+          <div class="prio-card" data-priority="comfortable"><span class="pi">🛋️</span><div><div class="pt">Most comfortable</div><div class="ps">Least traffic and crowding</div></div></div>
+          <div class="prio-card" data-priority="balanced"><span class="pi">⚖️</span><div><div class="pt">Balanced</div><div class="ps">Best overall trade-off</div></div></div>
+        </div>
+        <button class="btn primary" id="step4-continue" disabled>Find best route →</button>
+        <button class="btn ghost" id="step4-back">← Back</button>
+        <div class="loading" id="loading-row" style="display:none;"><span class="spinner"></span> Reading live traffic, AQI and maps data…</div>
+      </div>
+
+      <!-- STEP 5 — RESULTS -->
+      <div class="step-view" data-step="5">
+        <div class="panel-card monitor-card" id="monitor-card" style="display:none;">
+          <h3>Live plan monitor <span class="api-tag" id="monitor-tag">Realtime</span></h3>
+          <div class="monitor-flow" id="monitor-flow"></div>
+        </div>
+
+        <div class="rec-banner">
+          <span class="ri" id="rec-icon">🚌</span>
+          <div>
+            <div class="rt" id="rec-title">Bus — recommended</div>
+            <div class="rs" id="rec-sub">Best match for your priority.</div>
+          </div>
+        </div>
+        <div class="rec-stats">
+          <div class="stat-box"><div class="sv" id="stat-eta">—</div><div class="sl">ETA</div></div>
+          <div class="stat-box"><div class="sv" id="stat-arrival">—</div><div class="sl">Arrival</div></div>
+          <div class="stat-box"><div class="sv" id="stat-distance">—</div><div class="sl">Distance</div></div>
+          <div class="stat-box"><div class="sv" id="stat-cost">—</div><div class="sl">Est. cost</div></div>
+        </div>
+
+        <div class="results-grid">
+          <div>
+            <div class="panel-card">
+              <h3>Live traffic <span class="api-tag" id="map-source-tag">Maps + Traffic API</span></h3>
+              <div class="map-box" id="map-box"></div>
+              <div class="legend">
+                <span><i style="background:var(--green);"></i>Clear</span>
+                <span><i style="background:var(--yellow);"></i>Slow</span>
+                <span><i style="background:var(--red);"></i>Congested</span>
+              </div>
+            </div>
+            <div class="panel-card">
+              <h3>Air quality <span class="api-tag">OpenAQ API</span></h3>
+              <div class="aqi-row">
+                <div class="aqi-badge" id="aqi-badge"><span class="n" id="aqi-num">—</span><span class="u">AQI</span></div>
+                <div>
+                  <div class="aqi-cat" id="aqi-cat">—</div>
+                  <div class="aqi-note" id="aqi-note">Ambient reading along this route.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="panel-card">
+              <h3>ETA, AQI exposure &amp; CO₂ by priority</h3>
+              <table class="cmp" id="cmp-table">
+                <thead><tr><th>Priority</th><th>Mode</th><th>ETA</th><th>AQI exp.</th><th>CO₂</th></tr></thead>
+                <tbody id="cmp-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="footer-actions">
+          <button class="btn ghost" id="replan-btn">← Plan another journey</button>
+          <button class="btn ghost" id="simulate-delay-btn">⚠ Simulate delay (demo)</button>
+          <button class="btn ghost" id="signout-btn">Sign out</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var STEPS = [
+    {n:1,label:"Sign in"},
+    {n:2,label:"Verify"},
+    {n:3,label:"Trip"},
+    {n:4,label:"Priority"},
+    {n:5,label:"Result"}
+  ];
+  var state = {
+    step:1, name:"", userType:null, current:"", dest:"", arrive:"", priority:null,
+    realDistanceKm:null, realDurationMin:null
+  };
+
+  var appEl = document.getElementById('app');
+  var stepperEl = document.getElementById('stepper');
+
+  /* ================= API KEYS — loaded from the server =================
+     None of these are hardcoded in the HTML anymore. On load, the app
+     calls GET /api/config, which the Node server (server.js) answers
+     using values from your .env file.
+       - GOOGLE_MAPS_API_KEY and MAPBOX_API_KEY are sent to the browser
+         as-is — this is normal for these two; lock them down using
+         Google's "HTTP referrer" restriction and Mapbox's "URL restriction"
+         in each provider's dashboard so they only work on your domain.
+       - TOMTOM_API_KEY and OPENAQ_API_KEY never leave the server. The
+         browser calls /api/tomtom/flow and /api/openaq/aqi instead, and
+         the server attaches the real keys server-side.
+     See README.md for the full setup + Render deploy steps.
+  ========================================================================= */
+  var GOOGLE_MAPS_API_KEY = null;
+  var MAPBOX_API_KEY = null;
+  var configReady = fetch('/api/config').then(function(r){ return r.json(); }).then(function(cfg){
+    GOOGLE_MAPS_API_KEY = cfg.googleMapsApiKey || "";
+    MAPBOX_API_KEY = cfg.mapboxApiKey || "";
+  }).catch(function(){
+    GOOGLE_MAPS_API_KEY = ""; MAPBOX_API_KEY = "";
+  });
+
+  var placeCurrent = null, placeDest = null; // {lat,lng,address}
+  var previewMap, previewMarkerA, previewMarkerB, previewLine;
+  var resultMap, directionsService, directionsRenderer, trafficLayer;
+  var gmapsReady = false;
+
+  var MAP_DARK_STYLE = [
+    {elementType:"geometry", stylers:[{color:"#132631"}]},
+    {elementType:"labels.text.fill", stylers:[{color:"#8FA6B3"}]},
+    {elementType:"labels.text.stroke", stylers:[{color:"#0A1720"}]},
+    {featureType:"road", elementType:"geometry", stylers:[{color:"#1C3542"}]},
+    {featureType:"road.highway", elementType:"geometry", stylers:[{color:"#274555"}]},
+    {featureType:"water", elementType:"geometry", stylers:[{color:"#0E1E29"}]},
+    {featureType:"poi", stylers:[{visibility:"off"}]},
+    {featureType:"transit", elementType:"geometry", stylers:[{color:"#1C3542"}]}
+  ];
+
+  function loadGoogleMaps(){
+    return configReady.then(function(){
+      return new Promise(function(resolve, reject){
+        if(window.google && window.google.maps){ resolve(); return; }
+        if(!GOOGLE_MAPS_API_KEY){
+          reject(new Error("missing-key")); return;
+        }
+        window.__onGmapsReady = function(){ gmapsReady = true; resolve(); };
+        var s = document.createElement('script');
+        s.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(GOOGLE_MAPS_API_KEY) + "&libraries=places&callback=__onGmapsReady";
+        s.async = true; s.defer = true;
+        s.onerror = function(){ reject(new Error("load-failed")); };
+        document.head.appendChild(s);
+      });
+    });
+  }
+
+  function showKeyBanner(){
+    var b = document.getElementById('key-banner');
+    b.style.display = 'block';
+    b.innerHTML = 'Live maps are off — add a Google Maps API key to <code>GOOGLE_MAPS_API_KEY</code> in the script to enable place autocomplete and real distances. Falling back to manual entry. ' +
+      '<code>TOMTOM_API_KEY</code>, <code>MAPBOX_API_KEY</code> and <code>OPENAQ_API_KEY</code> are optional add-ons for real traffic, a live map and real AQI — they only kick in once a Google key resolves coordinates.';
+  }
+
+  loadGoogleMaps().then(function(){
+    initAutocomplete();
+  }).catch(function(){
+    showKeyBanner();
+  });
+
+  function renderStepper(){
+    var html = "";
+    STEPS.forEach(function(s, idx){
+      var cls = s.n < state.step ? "done" : (s.n === state.step ? "current" : "");
+      html += '<div class="step-node '+cls+'"><div class="step-dot"></div><div class="step-label">'+s.label+'</div></div>';
+      if(idx < STEPS.length-1){
+        html += '<div class="step-track '+(s.n < state.step ? "done":"")+'"></div>';
+      }
+    });
+    stepperEl.innerHTML = html;
+  }
+
+  function goTo(step){
+    state.step = step;
+    document.querySelectorAll('.step-view').forEach(function(v){
+      v.classList.toggle('active', parseInt(v.dataset.step,10) === step);
+    });
+    appEl.classList.toggle('wide', step === 5);
+    renderStepper();
+  }
+
+  /* ---------- STEP 1 ---------- */
+  var nameInput = document.getElementById('name-input');
+  var step1Continue = document.getElementById('step1-continue');
+  document.getElementById('usertype-row').addEventListener('click', function(e){
+    var btn = e.target.closest('.selcard');
+    if(!btn) return;
+    document.querySelectorAll('#usertype-row .selcard').forEach(function(c){ c.classList.remove('active'); });
+    btn.classList.add('active');
+    state.userType = btn.dataset.usertype;
+    checkStep1();
+  });
+  nameInput.addEventListener('input', checkStep1);
+  function checkStep1(){
+    state.name = nameInput.value.trim();
+    step1Continue.disabled = !(state.name.length > 0 && state.userType);
+  }
+  step1Continue.addEventListener('click', function(){
+    document.getElementById('signedin-tag').textContent = state.name;
+    document.getElementById('otp-sub').textContent = "We've sent a 6-digit code to the number linked to " + state.name + ".";
+    goTo(2);
+    startResendTimer();
+    document.querySelector('.otp-box[data-i="0"]').focus();
+  });
+
+  /* ---------- STEP 2 — OTP ---------- */
+  var otpBoxes = Array.prototype.slice.call(document.querySelectorAll('.otp-box'));
+  var step2Continue = document.getElementById('step2-continue');
+  otpBoxes.forEach(function(box, i){
+    box.addEventListener('input', function(){
+      box.value = box.value.replace(/[^0-9]/g,'').slice(0,1);
+      if(box.value && otpBoxes[i+1]) otpBoxes[i+1].focus();
+      checkOtp();
+    });
+    box.addEventListener('keydown', function(e){
+      if(e.key === 'Backspace' && !box.value && otpBoxes[i-1]) otpBoxes[i-1].focus();
+    });
+  });
+  function checkOtp(){
+    var filled = otpBoxes.every(function(b){ return b.value.length === 1; });
+    step2Continue.disabled = !filled;
+  }
+  document.getElementById('step2-back').addEventListener('click', function(){ goTo(1); });
+  step2Continue.addEventListener('click', function(){ goTo(3); });
+
+  var resendInterval;
+  function startResendTimer(){
+    var t = 30;
+    var timerEl = document.getElementById('resend-timer');
+    var resendBtn = document.getElementById('resend-btn');
+    resendBtn.disabled = true;
+    timerEl.style.display = 'inline';
+    clearInterval(resendInterval);
+    resendInterval = setInterval(function(){
+      t--;
+      timerEl.textContent = 'Resend code in 00:' + (t < 10 ? '0'+t : t);
+      if(t <= 0){
+        clearInterval(resendInterval);
+        timerEl.style.display = 'none';
+        resendBtn.disabled = false;
+      }
+    }, 1000);
+  }
+  document.getElementById('resend-btn').addEventListener('click', function(){
+    otpBoxes.forEach(function(b){ b.value = ''; });
+    checkOtp();
+    startResendTimer();
+    otpBoxes[0].focus();
+  });
+
+  /* ---------- STEP 3 — TRIP ---------- */
+  var locCurrent = document.getElementById('loc-current');
+  var locDest = document.getElementById('loc-dest');
+  var arriveTime = document.getElementById('arrive-time');
+  var step3Continue = document.getElementById('step3-continue');
+  [locCurrent, locDest, arriveTime].forEach(function(el){ el.addEventListener('input', checkStep3); });
+  function checkStep3(){
+    step3Continue.disabled = !(locCurrent.value.trim() && locDest.value.trim() && arriveTime.value);
+  }
+  // typing after a place was selected invalidates the stored lat/lng
+  locCurrent.addEventListener('input', function(){ placeCurrent = null; });
+  locDest.addEventListener('input', function(){ placeDest = null; });
+
+  document.getElementById('step3-back').addEventListener('click', function(){ goTo(2); });
+  step3Continue.addEventListener('click', function(){
+    state.current = locCurrent.value.trim();
+    state.dest = locDest.value.trim();
+    state.arrive = arriveTime.value;
+
+    // fall back to geocoding plain typed text (no autocomplete pick) if maps is available
+    resolvePlacesIfNeeded().then(function(){ goTo(4); });
+  });
+
+  function resolvePlacesIfNeeded(){
+    if(!gmapsReady) return Promise.resolve();
+    var geocoder = new google.maps.Geocoder();
+    var tasks = [];
+    if(!placeCurrent){
+      tasks.push(new Promise(function(res){
+        geocoder.geocode({address: state.current}, function(results, status){
+          if(status === 'OK' && results[0]){
+            placeCurrent = {lat: results[0].geometry.location.lat(), lng: results[0].geometry.location.lng(), address: results[0].formatted_address};
+          }
+          res();
+        });
+      }));
+    }
+    if(!placeDest){
+      tasks.push(new Promise(function(res){
+        geocoder.geocode({address: state.dest}, function(results, status){
+          if(status === 'OK' && results[0]){
+            placeDest = {lat: results[0].geometry.location.lat(), lng: results[0].geometry.location.lng(), address: results[0].formatted_address};
+          }
+          res();
+        });
+      }));
+    }
+    return Promise.all(tasks);
+  }
+
+  function initAutocomplete(){
+    var acCurrent = new google.maps.places.Autocomplete(locCurrent, {fields:['geometry','formatted_address','name']});
+    var acDest = new google.maps.places.Autocomplete(locDest, {fields:['geometry','formatted_address','name']});
+    acCurrent.addListener('place_changed', function(){
+      var p = acCurrent.getPlace();
+      if(p && p.geometry){
+        placeCurrent = {lat:p.geometry.location.lat(), lng:p.geometry.location.lng(), address:p.formatted_address||p.name};
+        locCurrent.value = placeCurrent.address;
+        checkStep3();
+        updatePreviewMap();
+      }
+    });
+    acDest.addListener('place_changed', function(){
+      var p = acDest.getPlace();
+      if(p && p.geometry){
+        placeDest = {lat:p.geometry.location.lat(), lng:p.geometry.location.lng(), address:p.formatted_address||p.name};
+        locDest.value = placeDest.address;
+        checkStep3();
+        updatePreviewMap();
+      }
+    });
+  }
+
+  function updatePreviewMap(){
+    if(!placeCurrent || !placeDest) return;
+    var card = document.getElementById('trip-preview-card');
+    card.style.display = 'block';
+
+    if(!previewMap){
+      previewMap = new google.maps.Map(document.getElementById('trip-preview-map'), {
+        disableDefaultUI:true, zoomControl:true, styles: MAP_DARK_STYLE
+      });
+    }
+    if(previewMarkerA) previewMarkerA.setMap(null);
+    if(previewMarkerB) previewMarkerB.setMap(null);
+    previewMarkerA = new google.maps.Marker({position:placeCurrent, map:previewMap, label:'A'});
+    previewMarkerB = new google.maps.Marker({position:placeDest, map:previewMap, label:'B'});
+
+    var bounds = new google.maps.LatLngBounds();
+    bounds.extend(placeCurrent); bounds.extend(placeDest);
+    previewMap.fitBounds(bounds, 48);
+
+    document.getElementById('preview-distance').textContent = 'Calculating distance…';
+    var service = new google.maps.DistanceMatrixService();
+    service.getDistanceMatrix({
+      origins:[placeCurrent], destinations:[placeDest], travelMode:'DRIVING'
+    }, function(res, status){
+      if(status === 'OK' && res.rows[0].elements[0].status === 'OK'){
+        var el = res.rows[0].elements[0];
+        document.getElementById('preview-distance').textContent =
+          'Road distance: ' + el.distance.text + ' · approx. ' + el.duration.text + ' by car in current traffic';
+      } else {
+        document.getElementById('preview-distance').textContent = 'Distance unavailable for this pair — try a more specific address.';
+      }
+    });
+  }
+
+  /* ---------- STEP 4 — PRIORITY ---------- */
+  var step4Continue = document.getElementById('step4-continue');
+  document.getElementById('prio-list').addEventListener('click', function(e){
+    var card = e.target.closest('.prio-card');
+    if(!card) return;
+    document.querySelectorAll('.prio-card').forEach(function(c){ c.classList.remove('active'); });
+    card.classList.add('active');
+    state.priority = card.dataset.priority;
+    step4Continue.disabled = false;
+  });
+  document.getElementById('step4-back').addEventListener('click', function(){ goTo(3); });
+  step4Continue.addEventListener('click', function(){
+    var loadingRow = document.getElementById('loading-row');
+    loadingRow.style.display = 'flex';
+    step4Continue.disabled = true;
+    fetchRouteInfo().then(function(routeInfo){
+      loadingRow.style.display = 'none';
+      step4Continue.disabled = false;
+      computeAndRender(routeInfo);
+      goTo(5);
+    });
+  });
+
+  /* ================= TOMTOM — real traffic segments =================
+     Samples 4 points spaced along the straight line between origin and
+     destination and asks TomTom's Traffic Flow Segment Data API for the
+     current vs free-flow speed at each. currentSpeed/freeFlowSpeed close
+     to 1 = clear; well below 1 = congested. If the key is missing or any
+     call fails, resolves null and buildModel() falls back to its seeded
+     mock congestion so the demo still works.
+  ===================================================================== */
+  function fetchTomTomSegment(lat, lng){
+    var url = '/api/tomtom/flow?lat=' + encodeURIComponent(lat) + '&lng=' + encodeURIComponent(lng);
+    return fetch(url).then(function(r){ if(!r.ok) return null; return r.json(); }).then(function(data){
+      if(!data || !data.level) return null;
+      return {level: data.level, ratio: data.ratio};
+    }).catch(function(){ return null; });
+  }
+
+  function fetchTomTomRouteSegments(placeA, placeB){
+    if(!placeA || !placeB) return Promise.resolve(null);
+    var pts = [];
+    for(var i=0;i<4;i++){
+      var t = (i+0.5)/4;
+      pts.push({lat: placeA.lat + (placeB.lat-placeA.lat)*t, lng: placeA.lng + (placeB.lng-placeA.lng)*t});
+    }
+    return Promise.all(pts.map(function(p){ return fetchTomTomSegment(p.lat, p.lng); })).then(function(results){
+      if(results.some(function(r){ return r === null; })) return null; // partial failure -> fall back to mock
+      return results;
+    });
+  }
+
+  /* ================= OPENAQ — real ambient AQI =================
+     Finds the nearest OpenAQ station with a PM2.5 sensor near the route
+     midpoint, pulls its latest reading, and converts µg/m³ to AQI using
+     the standard US EPA PM2.5 breakpoints. Resolves null on any failure
+     or missing key, and buildModel() falls back to its seeded mock AQI.
+  ================================================================= */
+  function pm25ToAqi(pm){
+    var bp = [
+      [0.0,12.0,0,50], [12.1,35.4,51,100], [35.5,55.4,101,150],
+      [55.5,150.4,151,200], [150.5,250.4,201,300], [250.5,350.4,301,400], [350.5,500.4,401,500]
+    ];
+    for(var i=0;i<bp.length;i++){
+      var b = bp[i];
+      if(pm >= b[0] && pm <= b[1]) return Math.round((b[3]-b[2])/(b[1]-b[0])*(pm-b[0])+b[2]);
+    }
+    return 500;
+  }
+
+  function fetchOpenAQAqi(lat, lng){
+    var url = '/api/openaq/aqi?lat=' + encodeURIComponent(lat) + '&lng=' + encodeURIComponent(lng);
+    return fetch(url).then(function(r){ if(!r.ok) return null; return r.json(); }).then(function(data){
+      return (data && data.aqi != null) ? data.aqi : null;
+    }).catch(function(){ return null; });
+  }
+
+  // Calls the Directions API for a real route/distance/duration when maps + both
+  // places are available, and in parallel pulls real TomTom traffic + OpenAQ AQI
+  // for those same coordinates. Any piece that fails/lacks a key resolves null
+  // and the app falls back to its seeded mock model further down.
+  function fetchRouteInfo(){
+    return new Promise(function(resolve){
+      if(!placeCurrent || !placeDest){
+        setTimeout(function(){ resolve(null); }, 500); // keep the loading state visible in demo mode
+        return;
+      }
+      var directionsPromise = new Promise(function(res){
+        if(!gmapsReady){ res(null); return; }
+        if(!directionsService) directionsService = new google.maps.DirectionsService();
+        directionsService.route({
+          origin: placeCurrent, destination: placeDest, travelMode: 'DRIVING',
+          drivingOptions: {departureTime: new Date(), trafficModel: 'best_guess'}
+        }, function(result, status){
+          if(status === 'OK'){
+            var leg = result.routes[0].legs[0];
+            res({
+              directions: result,
+              distanceKm: +(leg.distance.value/1000).toFixed(1),
+              distanceText: leg.distance.text,
+              durationMin: Math.round((leg.duration_in_traffic || leg.duration).value/60),
+              durationText: (leg.duration_in_traffic || leg.duration).text
+            });
+          } else {
+            res(null);
+          }
+        });
+      });
+
+      var tomtomPromise = fetchTomTomRouteSegments(placeCurrent, placeDest);
+      var midLat = (placeCurrent.lat + placeDest.lat) / 2;
+      var midLng = (placeCurrent.lng + placeDest.lng) / 2;
+      var openaqPromise = fetchOpenAQAqi(midLat, midLng);
+
+      Promise.all([directionsPromise, tomtomPromise, openaqPromise]).then(function(res){
+        var directionsResult = res[0], tomtomSegments = res[1], openaqAqi = res[2];
+        if(!directionsResult && !tomtomSegments && openaqAqi == null){ resolve(null); return; }
+        var merged = directionsResult || {};
+        merged.tomtomSegments = tomtomSegments;
+        merged.openaqAqi = openaqAqi;
+        resolve(merged);
+      });
+    });
+  }
+
+  document.getElementById('replan-btn').addEventListener('click', function(){ stopLiveMonitor(); goTo(3); });
+  document.getElementById('signout-btn').addEventListener('click', function(){
+    stopLiveMonitor();
+    state = {step:1,name:"",userType:null,current:"",dest:"",arrive:"",priority:null,realDistanceKm:null,realDurationMin:null};
+    placeCurrent = null; placeDest = null;
+    document.getElementById('trip-preview-card').style.display = 'none';
+    nameInput.value=''; document.querySelectorAll('#usertype-row .selcard').forEach(function(c){c.classList.remove('active');});
+    step1Continue.disabled = true;
+    otpBoxes.forEach(function(b){b.value='';});
+    locCurrent.value=''; locDest.value=''; arriveTime.value='';
+    document.querySelectorAll('.prio-card').forEach(function(c){c.classList.remove('active');});
+    document.getElementById('signedin-tag').textContent='';
+    goTo(1);
+  });
+
+  /* ---------- MODEL / SCORING ---------- */
+  function hashStr(s){ var h=0; for(var i=0;i<s.length;i++){ h = Math.imul(31,h) + s.charCodeAt(i) | 0; } return h; }
+  function mulberry32(a){
+    return function(){
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a>>>15, 1 | a);
+      t = t + Math.imul(t ^ t>>>7, 61 | t) ^ t;
+      return ((t ^ t>>>14) >>> 0) / 4294967296;
+    };
+  }
+
+  var MODE_META = {
+    car:   {icon:"🚗", name:"Car",           speed:40, overhead:0,  costRate:10.5, costBase:0,  co2:0.142, exposure:0.70},
+    bus:   {icon:"🚌", name:"Bus",           speed:22, overhead:6,  costRate:1.1,  costBase:10, co2:0.027, exposure:0.85},
+    bike:  {icon:"🏍️", name:"Bike",          speed:32, overhead:0,  costRate:3.8,  costBase:0,  co2:0.048, exposure:1.15},
+    metro: {icon:"🚇", name:"Metro + Auto",  speed:42, overhead:14, costRate:1.3,  costBase:12, co2:0.018, exposure:0.55}
+  };
+  var WEIGHTS = {
+    fastest:     {time:.60, cost:.10, co2:.10, traffic:.20},
+    cheapest:    {time:.10, cost:.60, co2:.10, traffic:.20},
+    green:       {time:.15, cost:.15, co2:.60, traffic:.10},
+    comfortable: {time:.20, cost:.10, co2:.20, traffic:.50},
+    balanced:    {time:.25, cost:.25, co2:.25, traffic:.25}
+  };
+  var PRIORITY_LABEL = {fastest:"Fastest",cheapest:"Cheapest",green:"Least pollution",comfortable:"Most comfortable",balanced:"Balanced"};
+
+  function buildModel(current, dest, realDistanceKm, realSegments, realAqi){
+    var seed = hashStr((current||"start").toLowerCase().trim() + '->' + (dest||"end").toLowerCase().trim());
+    var rand = mulberry32(seed);
+    var r1=rand(), r2=rand(), r3=rand();
+    // use the real road distance from the Directions API when we have one;
+    // otherwise fall back to a seeded pseudo-random distance for the demo
+    var distanceKm = realDistanceKm || +(5 + r1*27).toFixed(1);
+    // real OpenAQ reading near the route when available, else seeded mock
+    var ambientAqi = realAqi != null ? realAqi : Math.round(70 + r2*140);
+    var aqiIsReal = realAqi != null;
+    // real TomTom congestion (avg of sampled segments) when available, else seeded mock
+    var congestion;
+    if(realSegments){
+      var avgRatio = realSegments.reduce(function(s,r){ return s + r.ratio; }, 0) / realSegments.length;
+      congestion = Math.min(1, Math.max(0, 1 - avgRatio));
+    } else {
+      congestion = 0.25 + r3*0.65;
+    }
+
+    var trafficFactor = {
+      car:   0.85 + congestion*0.55,
+      bus:   0.90 + congestion*0.50,
+      bike:  0.85 + congestion*0.30,
+      metro: 1.00 + congestion*0.05
+    };
+
+    var modes = {};
+    Object.keys(MODE_META).forEach(function(k){
+      var m = MODE_META[k];
+      var timeMin = Math.round(distanceKm/m.speed*60*trafficFactor[k] + m.overhead);
+      var cost = Math.round(distanceKm*m.costRate + m.costBase);
+      var co2 = +(distanceKm*m.co2).toFixed(2);
+      var aqiExp = Math.round(ambientAqi*m.exposure);
+      var tf = trafficFactor[k];
+      var trafficLevel = k === 'metro' ? 'low' : (k==='bike' ? (tf<0.95?'low':tf<1.05?'med':'high') : (tf<1.0?'low':tf<1.15?'med':'high'));
+      modes[k] = Object.assign({key:k, time:timeMin, cost:cost, co2:co2, aqiExposure:aqiExp, trafficLevel:trafficLevel}, m);
+    });
+
+    // real TomTom-derived segments for the map/legend when available, else a
+    // seeded mock split of 4 segments weighted by the mock congestion level
+    var segments;
+    if(realSegments){
+      segments = realSegments.map(function(s){ return s.level; });
+    } else {
+      segments = [];
+      for(var i=0;i<4;i++){
+        var v = rand();
+        var seg = v < congestion*0.5 ? 'high' : (v < congestion*0.5+0.35 ? 'med' : 'low');
+        segments.push(seg);
+      }
+    }
+
+    return {distanceKm:distanceKm, ambientAqi:ambientAqi, aqiIsReal:aqiIsReal, congestion:congestion, modes:modes, segments:segments, segmentsAreReal: !!realSegments};
+  }
+
+  function aqiCategory(v){
+    if(v<=50) return {label:'Good', color:'var(--teal)'};
+    if(v<=100) return {label:'Satisfactory', color:'var(--teal)'};
+    if(v<=150) return {label:'Moderate', color:'var(--yellow)'};
+    if(v<=200) return {label:'Poor', color:'var(--yellow)'};
+    if(v<=300) return {label:'Very Poor', color:'var(--red)'};
+    return {label:'Severe', color:'var(--red)'};
+  }
+
+  // ---- module-level scoring helpers, reused by both the initial plan and the live monitor's re-plan ----
+  var MODE_KEYS = ['car','bus','bike','metro'];
+  var TRAFFIC_NUM = {low:1,med:2,high:3};
+
+  function computeMaxes(model){
+    var maxes = {time:0,cost:0,co2:0,traffic:0};
+    MODE_KEYS.forEach(function(k){
+      var m = model.modes[k];
+      maxes.time = Math.max(maxes.time, m.time);
+      maxes.cost = Math.max(maxes.cost, m.cost);
+      maxes.co2 = Math.max(maxes.co2, m.co2);
+      maxes.traffic = Math.max(maxes.traffic, TRAFFIC_NUM[m.trafficLevel]);
+    });
+    return maxes;
+  }
+
+  function scoreFor(m, priority, maxes){
+    var w = WEIGHTS[priority];
+    var penalty = (m.time/maxes.time)*w.time + (m.cost/maxes.cost)*w.cost +
+                  (m.co2/maxes.co2)*w.co2 + (TRAFFIC_NUM[m.trafficLevel]/maxes.traffic)*w.traffic;
+    return Math.round(100 - penalty*62);
+  }
+
+  function pickWinner(model, priority){
+    var maxes = computeMaxes(model);
+    var scored = MODE_KEYS.map(function(k){ return Object.assign({score:scoreFor(model.modes[k], priority, maxes)}, model.modes[k]); });
+    scored.sort(function(a,b){ return b.score - a.score; });
+    return scored[0];
+  }
+
+  // holds the currently-shown plan so the live monitor can re-evaluate against it
+  var live = {model:null, routeInfo:null, winnerKey:null, reachDate:null};
+
+  function computeAndRender(routeInfo){
+    state.realDistanceKm = routeInfo ? routeInfo.distanceKm : null;
+    var model = buildModel(state.current, state.dest, state.realDistanceKm,
+      routeInfo ? routeInfo.tomtomSegments : null, routeInfo ? routeInfo.openaqAqi : null);
+    var winner = pickWinner(model, state.priority);
+
+    var reachParts = state.arrive.split(':');
+    var reachDate = new Date();
+    reachDate.setHours(parseInt(reachParts[0],10), parseInt(reachParts[1],10), 0, 0);
+
+    live.model = model; live.routeInfo = routeInfo; live.winnerKey = winner.key; live.reachDate = reachDate;
+
+    renderResult(model, winner, routeInfo, reachDate);
+    drawTrafficMap(routeInfo, model);
+    renderComparisonTable(model);
+    stopLiveMonitor();
+    startLiveMonitor();
+  }
+
+  // updates the recommendation banner + stat boxes + AQI panel for a given (model, winner) pair.
+  // called on first render AND again by the monitor after an auto re-plan.
+  function renderResult(model, winner, routeInfo, reachDate){
+    var now = new Date();
+    var arrival = new Date(now.getTime() + winner.time*60000);
+    var marginMin = Math.round((reachDate - arrival)/60000);
+    var onTime = marginMin >= 0;
+
+    document.getElementById('rec-icon').textContent = winner.icon;
+    document.getElementById('rec-title').textContent = winner.name + ' — recommended for "' + PRIORITY_LABEL[state.priority] + '"';
+    document.getElementById('rec-sub').textContent = 'From ' + state.current + ' to ' + state.dest + ' · ' + model.distanceKm + ' km';
+
+    document.getElementById('stat-eta').textContent = winner.time + ' min';
+    var arrEl = document.getElementById('stat-arrival');
+    arrEl.textContent = arrival.getHours().toString().padStart(2,'0') + ':' + arrival.getMinutes().toString().padStart(2,'0');
+    arrEl.className = 'sv ' + (onTime ? 'ok' : 'late');
+    document.getElementById('stat-cost').textContent = '₹' + winner.cost;
+    document.getElementById('stat-distance').textContent = (routeInfo ? routeInfo.distanceText : model.distanceKm + ' km');
+
+    var cat = aqiCategory(model.ambientAqi);
+    document.getElementById('aqi-num').textContent = model.ambientAqi;
+    var badge = document.getElementById('aqi-badge');
+    badge.style.borderColor = cat.color; badge.style.color = cat.color;
+    document.getElementById('aqi-cat').textContent = cat.label;
+    document.getElementById('aqi-cat').style.color = cat.color;
+    document.getElementById('aqi-note').textContent = (model.aqiIsReal ? 'Live OpenAQ reading near the route between ' : 'Simulated ambient reading between ') +
+      escapeHtml(state.current) + ' and ' + escapeHtml(state.dest) + '.';
+
+    return {arrival:arrival, onTime:onTime, marginMin:marginMin};
+  }
+
+  function renderComparisonTable(model){
+    var tbody = document.getElementById('cmp-tbody');
+    tbody.innerHTML = Object.keys(PRIORITY_LABEL).map(function(p){
+      var best = pickWinner(model, p);
+      var isSelected = p === state.priority;
+      return '<tr class="'+(isSelected?'win':'')+'">' +
+        '<td>'+PRIORITY_LABEL[p]+'</td>' +
+        '<td>'+best.icon+' '+best.name+'</td>' +
+        '<td>'+best.time+' min</td>' +
+        '<td>'+best.aqiExposure+'</td>' +
+        '<td>'+best.co2+' kg</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  /* ================= LIVE PLAN MONITOR =================
+     In production this loop is server-side: a backend job polls
+     GTFS-realtime / your crowd-report endpoint + Directions
+     duration_in_traffic every ~20s for the CHOSEN mode, and pushes
+     a delay event to the client over WebSocket/SSE when the
+     projected arrival misses the user's reach-by time. The client
+     never polls — it just reacts to the pushed event below.
+     Here, monitorInterval + maybeAutoTrigger simulate that push for
+     the demo. Swap simulateDelayCheck() for a real event listener
+     to go from demo to production.
+  ===================================================== */
+  var monitorInterval = null;
+  var monitorBusy = false;
+
+  function startLiveMonitor(){
+    monitorInterval = setInterval(function(){
+      if(monitorBusy) return;
+      if(Math.random() < 0.18) runDelayFlow(); // ~18% chance per tick — demo-only trigger
+    }, 6000);
+  }
+  function stopLiveMonitor(){
+    if(monitorInterval){ clearInterval(monitorInterval); monitorInterval = null; }
+    monitorBusy = false;
+    var card = document.getElementById('monitor-card');
+    if(card){ card.style.display = 'none'; document.getElementById('monitor-flow').innerHTML = ''; }
+  }
+
+  document.getElementById('simulate-delay-btn').addEventListener('click', function(){
+    if(!monitorBusy) runDelayFlow();
+  });
+
+  function mflowStep(container, html, cls){
+    if(container.children.length > 0){
+      var conn = document.createElement('div');
+      conn.className = 'mflow-connector';
+      container.appendChild(conn);
+      requestAnimationFrame(function(){ conn.classList.add('show'); });
+    }
+    var el = document.createElement('div');
+    el.className = 'mflow-step' + (cls ? ' '+cls : '');
+    el.innerHTML = html;
+    container.appendChild(el);
+    requestAnimationFrame(function(){ el.classList.add('show'); });
+    return el;
+  }
+
+  function runDelayFlow(){
+    if(!live.model || monitorBusy) return;
+    monitorBusy = true;
+
+    var card = document.getElementById('monitor-card');
+    var flow = document.getElementById('monitor-flow');
+    var tag = document.getElementById('monitor-tag');
+    card.style.display = 'block';
+    flow.innerHTML = '';
+    tag.textContent = 'Realtime';
+
+    var currentWinner = live.model.modes[live.winnerKey];
+
+    // step 1 — current plan
+    mflowStep(flow, '<div class="mi">'+currentWinner.icon+'</div><div class="mt"><b>'+currentWinner.name+'</b> — current plan</div>', 'done');
+
+    setTimeout(function(){
+      // step 2 — delay detected: penalize the current mode's time + traffic in a cloned model
+      var penalized = JSON.parse(JSON.stringify(live.model));
+      var delayMin = 8 + Math.round(Math.random()*10);
+      penalized.modes[live.winnerKey].time += delayMin;
+      penalized.modes[live.winnerKey].trafficLevel = 'high';
+
+      mflowStep(flow, '<div class="mi">⚠</div><div class="mt"><b>Delay detected</b> — +'+delayMin+' min on '+currentWinner.name+'</div>', 'alert');
+
+      setTimeout(function(){
+        // step 3 — re-evaluating
+        mflowStep(flow, '<div class="mi"><span class="monitor-spin"></span></div><div class="mt"><b>Re-evaluating</b> alternatives…</div>', 'active');
+
+        setTimeout(function(){
+          var newWinner = pickWinner(penalized, state.priority);
+          var result = renderResult(penalized, newWinner, live.routeInfo, live.reachDate);
+          drawTrafficMap(live.routeInfo, penalized);
+          renderComparisonTable(penalized);
+          live.model = penalized; live.winnerKey = newWinner.key;
+
+          // step 4 — switched
+          var switched = newWinner.key !== currentWinner.key;
+          mflowStep(flow,
+            '<div class="mi">'+newWinner.icon+'</div><div class="mt">'+(switched ? '<b>Switched to '+newWinner.name+'</b>' : '<b>Staying on '+newWinner.name+'</b>')+'</div>',
+            'done');
+
+          // step 5 — arrival check
+          var arrText = result.arrival.getHours().toString().padStart(2,'0') + ':' + result.arrival.getMinutes().toString().padStart(2,'0');
+          if(result.onTime){
+            mflowStep(flow, '<div class="mi">✓</div><div class="mt">Still reaches by <b>'+arrText+'</b></div>', 'done');
+          } else {
+            mflowStep(flow, '<div class="mi">!</div><div class="mt">Now arriving <b>'+Math.abs(result.marginMin)+' min late</b> — consider leaving sooner</div>', 'alert');
+          }
+          monitorBusy = false;
+        }, 1200);
+      }, 900);
+    }, 700);
+  }
+
+  /* ================= MAPBOX — live traffic map =================
+     Uses Mapbox's built-in "traffic-night-v2" style, which renders
+     real-time congestion coloring on the roads natively (no separate
+     traffic API call needed for the visual — TomTom above still feeds
+     the scoring engine and legend). Draws the actual Google route
+     polyline over it when available, otherwise a straight A→B line.
+  ================================================================= */
+  var mapboxMap = null;
+  function drawMapboxTrafficMap(routeInfo){
+    var mapBox = document.getElementById('map-box');
+    var sourceTag = document.getElementById('map-source-tag');
+    sourceTag.textContent = 'Live · Mapbox Traffic';
+    if(mapboxMap){ mapboxMap.remove(); mapboxMap = null; }
+    mapBox.innerHTML = '<div class="gmap" id="result-map"></div>';
+
+    mapboxgl.accessToken = MAPBOX_API_KEY;
+    var start = [placeCurrent.lng, placeCurrent.lat];
+    var end = [placeDest.lng, placeDest.lat];
+
+    mapboxMap = new mapboxgl.Map({
+      container: 'result-map',
+      style: 'mapbox://styles/mapbox/traffic-night-v2',
+      center: start,
+      zoom: 11
+    });
+
+    mapboxMap.on('load', function(){
+      var lineCoords = [start, end];
+      if(routeInfo && routeInfo.directions){
+        // use the real Google route path for a more accurate line over the Mapbox traffic tiles
+        var path = routeInfo.directions.routes[0].overview_path;
+        lineCoords = path.map(function(p){ return [p.lng(), p.lat()]; });
+      }
+      mapboxMap.addSource('route', {type:'geojson', data:{type:'Feature', geometry:{type:'LineString', coordinates:lineCoords}}});
+      mapboxMap.addLayer({id:'route-line', type:'line', source:'route',
+        layout:{'line-join':'round','line-cap':'round'},
+        paint:{'line-color':'#F2A93B', 'line-width':4, 'line-opacity':0.9}});
+
+      new mapboxgl.Marker({color:'#F2A93B'}).setLngLat(start).addTo(mapboxMap);
+      new mapboxgl.Marker({color:'#F1EDE3'}).setLngLat(end).addTo(mapboxMap);
+
+      var bounds = lineCoords.reduce(function(b,c){ return b.extend(c); }, new mapboxgl.LngLatBounds(lineCoords[0], lineCoords[0]));
+      mapboxMap.fitBounds(bounds, {padding:40});
+    });
+  }
+
+  function drawTrafficMap(routeInfo, model){
+    var mapBox = document.getElementById('map-box');
+    var sourceTag = document.getElementById('map-source-tag');
+
+    if(MAPBOX_API_KEY && window.mapboxgl && placeCurrent && placeDest){
+      drawMapboxTrafficMap(routeInfo);
+      return;
+    }
+
+    if(routeInfo && routeInfo.directions && gmapsReady){
+      sourceTag.textContent = 'Live · Directions + Traffic Layer';
+      mapBox.innerHTML = '<div class="gmap" id="result-map"></div>';
+      resultMap = new google.maps.Map(document.getElementById('result-map'), {
+        styles: MAP_DARK_STYLE, disableDefaultUI:true, zoomControl:true
+      });
+      directionsRenderer = new google.maps.DirectionsRenderer({
+        map: resultMap, suppressMarkers:false,
+        polylineOptions:{strokeColor:'#F2A93B', strokeWeight:5, strokeOpacity:0.9}
+      });
+      directionsRenderer.setDirections(routeInfo.directions);
+      trafficLayer = new google.maps.TrafficLayer();
+      trafficLayer.setMap(resultMap); // Google renders its own green/orange/red congestion colors here
+      return;
+    }
+
+    // ---- fallback: seeded mock traffic bar (used when no API key is configured) ----
+    sourceTag.textContent = 'Demo mode · mock data';
+    var colorVar = {low:'var(--green)', med:'var(--yellow)', high:'var(--red)'};
+    var svg = '<svg viewBox="0 0 400 90" width="100%" height="90" role="img" aria-label="Live traffic route">';
+    svg += '<text x="4" y="14" fill="var(--slate-dim)" font-size="9" font-family="IBM Plex Mono, monospace">'+escapeHtml(state.current)+'</text>';
+    svg += '<text x="396" y="14" fill="var(--slate-dim)" font-size="9" font-family="IBM Plex Mono, monospace" text-anchor="end">'+escapeHtml(state.dest)+'</text>';
+    var segCount = model.segments.length, x = 10, segLen = (380-10)/segCount;
+    model.segments.forEach(function(seg){
+      svg += '<line x1="'+x+'" y1="46" x2="'+(x+segLen-4)+'" y2="46" stroke="'+colorVar[seg]+'" stroke-width="7" stroke-linecap="round"/>';
+      x += segLen;
+    });
+    svg += '<circle cx="10" cy="46" r="5" fill="var(--amber)"/>';
+    svg += '<circle cx="390" cy="46" r="5" fill="var(--cream)"/>';
+    svg += '</svg>';
+    mapBox.innerHTML = svg;
+  }
+
+  function escapeHtml(s){
+    return (s||"").replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+
+  renderStepper();
+})();
+</script>
+
+</body>
+</html>
